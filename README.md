@@ -3,6 +3,7 @@
 Companion code for
 
 > O. M. Shir, *Local geometry and linear convergence on the second-harmonic-generation control landscape*. An earlier version is available as arXiv:2610.03788 [quant-ph].
+In the arXiv preprint this landscape is called the *Quantum Sphere* (`qsphere`); the journal version uses the SHG control-landscape terminology.
 
 The code evaluates the second-harmonic-generation (SHG) yield of a phase-shaped pulse on N spectral pixels. It also checks numerically the paper's results on the yield gap G = Y(0) − Y: the exact sin² shell representation, the quarter-wave sandwich, the white-box PL and gradient-descent results, the comb witness, and the black-box convergence of the (1+1)-ES.
 

@@ -1,7 +1,7 @@
 SHG control landscape -- Numerical Validation section: procedure directory
 =========================================================================
 Companion code for: O. M. Shir, "Local geometry and linear convergence on
-the second-harmonic-generation control landscape" (Phys. Rev. E, submitted).
+the second-harmonic-generation control landscape".
 Sizes: N in {32, 64, 80, 160} unless noted; seeds fixed in-file
 (see DETERMINISM at the end).
 

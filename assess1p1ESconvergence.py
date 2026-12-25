@@ -39,7 +39,8 @@ E0  Instance constants: lambda_1, lambda_r, kappa_r, certified level
     b_cert, and upper brackets on the barrier c_star (comb C/8 and the
     single-pixel half-wrap min_j G(pi e_j)).
 E1  Terminal log-rates of G, Q, S at N in {32, 64, 80, 160}, 10 seeds;
-    reports mean [min, max], ratio G/Q, and v r / (2 psi*_{1/5}).
+    reports mean [min, max], ratio G/Q, v r / (2 psi*_{1/5}), and the
+    smallest coefficient of determination R^2 of the linear fits.
 E2  Rank sweep N in {10, ..., 80}: normalized velocity for G, Q, S.
 E3  Step-size balance: stationary success rate vs the balance identity
     p = p_tgt - (v/2) / ln(a_up/a_down), and the normalized step
@@ -131,13 +132,22 @@ class SHGGap:
         return self.lamr / 128.0 * ptgt ** (2.0 / self.r)
 
 
-def window_slope(t, lnf, hi, lo):
-    """Slope of ln f over the window lo <= ln f <= hi (least squares)."""
+def window_fit(t, lnf, hi, lo):
+    """Least-squares line of ln f over the window lo <= ln f <= hi;
+    returns (slope, R^2), R^2 the coefficient of determination."""
     mask = (lnf <= hi) & (lnf >= lo)
     if mask.sum() < 20:
-        return np.nan
-    s, _ = np.polyfit(t[mask], lnf[mask], 1)
-    return s
+        return np.nan, np.nan
+    x, y = t[mask], lnf[mask]
+    s, c = np.polyfit(x, y, 1)
+    ss_res = float(np.sum((y - (s * x + c)) ** 2))
+    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    return s, 1.0 - ss_res / ss_tot
+
+
+def window_slope(t, lnf, hi, lo):
+    """Slope of ln f over the window lo <= ln f <= hi (least squares)."""
+    return window_fit(t, lnf, hi, lo)[0]
 
 
 def run_rate(qs, which, seed, iters_per_r=150):
@@ -148,7 +158,8 @@ def run_rate(qs, which, seed, iters_per_r=150):
     lnf = np.log(np.maximum(tr["G"], 1e-300))
     hi = np.log(qs.b_cert(tr["p_tgt"]))
     lo = np.log(1e-9 * qs.Y0)
-    return -window_slope(tr["t"], lnf, hi, lo), tr
+    s, tr["r2"] = window_fit(tr["t"], lnf, hi, lo)
+    return -s, tr
 
 
 # ---------------------------------------------------------------------
@@ -184,26 +195,31 @@ def E1(Ds=(32, 64, 80, 160), seeds=SEEDS, seed0=1):
     fig, ax = plt.subplots(figsize=(7.2, 4.6))
     for D in Ds:
         qs = SHGGap(D)
-        res = {}
+        res, r2 = {}, {}
         for which in ("G", "Q", "S"):
-            vs = []
+            vs, r2s = [], []
             for k in range(seeds):
                 v, tr = run_rate(qs, which, seed0 + 100 * D + k)
                 vs.append(v)
+                r2s.append(tr["r2"])
                 if which == "G" and k == 0:
                     ax.semilogy(tr["t"], np.maximum(tr["G"], 1e-300) / qs.Y0,
                                 lw=1.0, label=f"N={D}")
             res[which] = np.array(vs)
+            r2[which] = np.array(r2s)
         ref = 2 * PSI_15 / qs.r
         g, q, s = res["G"], res["Q"], res["S"]
         rows.append((D, qs.r, qs.kappa, g.mean(), g.min(), g.max(),
                      q.mean(), q.min(), q.max(), s.mean(), s.min(), s.max(),
-                     ref, g.mean() / q.mean(), g.mean() / ref))
+                     ref, g.mean() / q.mean(), g.mean() / ref,
+                     r2["G"].min(), r2["Q"].min(), r2["S"].min()))
         print(f"  E1 N={D:3d} r={qs.r:3d}: rate G = {g.mean():.3e} "
               f"[{g.min():.3e},{g.max():.3e}]  Q = {q.mean():.3e} "
               f"[{q.min():.3e},{q.max():.3e}]  S = {s.mean():.3e}  "
               f"G/Q = {g.mean() / q.mean():.3f}  "
-              f"v r/2psi = {g.mean() / ref:.3f}")
+              f"v r/2psi = {g.mean() / ref:.3f}  "
+              f"min R^2 (G/Q/S) = {r2['G'].min():.4f}/{r2['Q'].min():.4f}/"
+              f"{r2['S'].min():.4f}")
         ax.axhline(qs.b_cert(p_target()) / qs.Y0, color="0.6", lw=0.6,
                    ls=":")
     ax.axhline(1e-9, color="0.6", lw=0.6, ls=":")
@@ -217,7 +233,12 @@ def E1(Ds=(32, 64, 80, 160), seeds=SEEDS, seed0=1):
     plt.close(fig)
     np.savetxt("ES1_rates.csv", np.array(rows), delimiter=",", comments="",
                header="N,r,kappa_r,G_mean,G_min,G_max,Q_mean,Q_min,Q_max,"
-               "S_mean,S_min,S_max,sphere_ref,G_over_Q,G_over_ref")
+               "S_mean,S_min,S_max,sphere_ref,G_over_Q,G_over_ref,"
+               "R2min_G,R2min_Q,R2min_S")
+    arr = np.array(rows)
+    print(f"  E1 min R^2 over all {len(Ds) * seeds} fits on G: "
+          f"{arr[:, 15].min():.4f}  (Q: {arr[:, 16].min():.4f}, "
+          f"S: {arr[:, 17].min():.4f})")
     return rows
 
 
